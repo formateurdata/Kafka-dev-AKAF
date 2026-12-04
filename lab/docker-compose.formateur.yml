@@ -1,0 +1,21 @@
+# ==========================================================================
+# Mode formateur : monte TOUTE la formation dans le conteneur jupyter.
+#
+# Les outils de formateur/ (verifier_demos.py, verifier_tps.py, construire.py)
+# et jupyter/build_notebooks.py lisent et ecrivent dans formateur/, tps/,
+# corriges/ et demos/. Ils se lancent par :
+#     docker exec -w "$PWD" jupyter python formateur/...
+#
+# Avec ce fichier, un terminal de JupyterLab lit formateur/, plan/, slides/ et
+# les corriges : a reserver au poste du formateur, jamais sur une machine de
+# stagiaire.
+#
+# Activation : dans lab/.env (voir env.template)
+#     COMPOSE_FILE=docker-compose.yml:docker-compose.formateur.yml
+# puis scripts/start.sh, qui recree le conteneur jupyter. scripts/validate.sh
+# signale ce mode par un avertissement.
+# ==========================================================================
+services:
+  jupyter:
+    volumes:
+      - ..:${FORMATION_DIR:-/formation}

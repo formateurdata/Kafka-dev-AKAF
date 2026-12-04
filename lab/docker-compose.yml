@@ -1,0 +1,480 @@
+# ==========================================================================
+# Lab "Kafka Developpement" (PLB AKAF) - cluster NovaShop
+#
+# Apache Kafka 4.3.2 en mode KRaft, 3 noeuds combines broker + controleur.
+#
+# Profils :
+#   (aucun)     core : keycloak, kafka-1..3, kafka-ui, tools, jupyter (jour 1)
+#   schema      schema-registry                                       (Avro)
+#   connect     connect, elasticsearch, kibana                        (Kafka Connect)
+#   ksql        ksqldb-server (et schema-registry)                    (ksqlDB)
+#   monitoring  prometheus, grafana, kafka-exporter                   (lag, debit)
+#
+# Demarrage recommande : scripts/start.sh core | full
+# Toutes les variables ${...} ont une valeur par defaut : le fichier .env
+# est optionnel (modele : env.template).
+# ==========================================================================
+name: kafka-dev-lab
+
+x-kafka-image: &kafka-image ${KAFKA_IMAGE:-m0uaad/kafka-lab-kafka:4.3.2-1}
+
+# --------------------------------------------------------------------------
+# Modele commun aux noeuds Kafka
+# --------------------------------------------------------------------------
+x-kafka-node: &kafka-node
+  image: *kafka-image
+  # Formatage du stockage puis kafka-server-start.sh (voir start-node.sh).
+  command: ["bash", "/opt/lab/common/start-node.sh"]
+  restart: "no"
+  mem_limit: ${KAFKA_NODE_MEM_LIMIT:-1g}
+  networks: [kafka-dev-lab]
+  stop_grace_period: 60s
+  # Le listener OAUTH telecharge les cles publiques de Keycloak au demarrage
+  # du broker : sans Keycloak, le broker s'arrete.
+  depends_on:
+    keycloak: {condition: service_healthy}
+  healthcheck:
+    # Le port INTERNAL n'ouvre qu'une fois le broker pret a servir.
+    test: ["CMD-SHELL", "nc -z localhost 19092 || exit 1"]
+    interval: 10s
+    timeout: 5s
+    retries: 18
+    start_period: 20s
+
+x-kafka-env: &kafka-env
+  CLUSTER_ID: ${CLUSTER_ID:-W5FmqobtRp-BMcXlZhVKBw}
+  # Quorum initial : id@hote:port:directory.id (identique sur tous les noeuds).
+  KAFKA_INITIAL_CONTROLLERS: 1@kafka-1:9093:${KAFKA_1_DIR_ID:-4EubdzSZTbykbeqlrbgz1Q},2@kafka-2:9093:${KAFKA_2_DIR_ID:-D-l1kOfvTxmWUQ9mDz8CFQ},3@kafka-3:9093:${KAFKA_3_DIR_ID:-rUNdHnJlQu6wfWRz_G30kA}
+  KAFKA_NODE_HEAP_OPTS: ${KAFKA_NODE_HEAP_OPTS:--Xms512m -Xmx512m}
+  JMX_EXPORTER_VERSION: ${JMX_EXPORTER_VERSION:-1.7.0}
+
+x-bootstrap: &bootstrap kafka-1:19092,kafka-2:19092,kafka-3:19092
+x-bootstrap-secure: &bootstrap-secure kafka-1:19094,kafka-2:19094,kafka-3:19094
+x-bootstrap-oauth: &bootstrap-oauth kafka-1:19095,kafka-2:19095,kafka-3:19095
+
+x-after-kafka: &after-kafka
+  kafka-1: {condition: service_healthy}
+  kafka-2: {condition: service_healthy}
+  kafka-3: {condition: service_healthy}
+
+services:
+  # ========================================================================
+  # CORE : cluster Kafka
+  # ========================================================================
+  kafka-1:
+    <<: *kafka-node
+    hostname: kafka-1
+    container_name: kafka-1
+    environment: *kafka-env
+    ports: ["${LAB_BIND_ADDRESS:-0.0.0.0}:9092:9092"]
+    volumes:
+      - ./config/kafka/common/start-node.sh:/opt/lab/common/start-node.sh:ro
+      - ./config/kafka/common/log4j2.yaml:/opt/lab/common/log4j2.yaml:ro
+      - ./security/certs:/opt/lab/secrets:ro
+      - ./monitoring/jmx-exporter/kafka-broker.yml:/opt/jmx-exporter/kafka-broker.yml:ro
+      - ./config/kafka/kafka-1:/opt/lab/node:ro
+      - kafka-1-data:/var/lib/kafka
+
+  kafka-2:
+    <<: *kafka-node
+    hostname: kafka-2
+    container_name: kafka-2
+    environment: *kafka-env
+    ports: ["${LAB_BIND_ADDRESS:-0.0.0.0}:9192:9192"]
+    volumes:
+      - ./config/kafka/common/start-node.sh:/opt/lab/common/start-node.sh:ro
+      - ./config/kafka/common/log4j2.yaml:/opt/lab/common/log4j2.yaml:ro
+      - ./security/certs:/opt/lab/secrets:ro
+      - ./monitoring/jmx-exporter/kafka-broker.yml:/opt/jmx-exporter/kafka-broker.yml:ro
+      - ./config/kafka/kafka-2:/opt/lab/node:ro
+      - kafka-2-data:/var/lib/kafka
+
+  kafka-3:
+    <<: *kafka-node
+    hostname: kafka-3
+    container_name: kafka-3
+    environment: *kafka-env
+    ports: ["${LAB_BIND_ADDRESS:-0.0.0.0}:9292:9292"]
+    volumes:
+      - ./config/kafka/common/start-node.sh:/opt/lab/common/start-node.sh:ro
+      - ./config/kafka/common/log4j2.yaml:/opt/lab/common/log4j2.yaml:ro
+      - ./security/certs:/opt/lab/secrets:ro
+      - ./monitoring/jmx-exporter/kafka-broker.yml:/opt/jmx-exporter/kafka-broker.yml:ro
+      - ./config/kafka/kafka-3:/opt/lab/node:ro
+      - kafka-3-data:/var/lib/kafka
+
+  # ========================================================================
+  # CORE : CLI Kafka, interface graphique, JupyterLab
+  # ========================================================================
+  # Utilisation : docker compose exec tools bash
+  tools:
+    image: *kafka-image
+    hostname: tools
+    container_name: kafka-tools
+    command: ["sleep", "infinity"]
+    init: true
+    working_dir: /opt/lab
+    networks: [kafka-dev-lab]
+    environment:
+      BS: *bootstrap
+      BS_SECURE: *bootstrap-secure
+      PATH: /opt/kafka/bin:/opt/java/openjdk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      PS1: 'tools:\w$$ '
+    volumes:
+      - ./clients:/opt/lab/clients:ro
+      - ./security/certs:/opt/lab/secrets:ro
+      - ./data:/opt/lab/data:ro
+      - ./config/kafka:/opt/lab/kafka-config:ro
+
+  kafka-ui:
+    image: ${KAFKA_UI_IMAGE:-ghcr.io/kafbat/kafka-ui:v1.5.0}
+    container_name: kafka-ui
+    networks: [kafka-dev-lab]
+    ports: ["${LAB_BIND_ADDRESS:-0.0.0.0}:${KAFKA_UI_PORT:-8080}:8080"]
+    mem_limit: 768m
+    environment:
+      JAVA_OPTS: -Xms128m -Xmx384m
+      DYNAMIC_CONFIG_ENABLED: "false"
+      KAFKA_CLUSTERS_0_NAME: novashop-lab
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: *bootstrap
+      # Services des profils schema, connect et ksql : signales indisponibles
+      # tant qu'ils ne sont pas demarres.
+      KAFKA_CLUSTERS_0_SCHEMAREGISTRY: http://schema-registry:8081
+      KAFKA_CLUSTERS_0_KAFKACONNECT_0_NAME: connect
+      KAFKA_CLUSTERS_0_KAFKACONNECT_0_ADDRESS: http://connect:8083
+      KAFKA_CLUSTERS_0_KSQLDBSERVER: http://ksqldb-server:8088
+    depends_on: *after-kafka
+
+  # JupyterLab : notebooks, editeur de fichiers Python et terminaux des TP.
+  # http://localhost:8888 ; ne montre que tps/ et demos/ (montes dans /notebooks).
+  # [LAB] sans jeton ni mot de passe, et socket Docker monte pour piloter le lab
+  # (arret d'un broker, par exemple) : equivaut a un acces root sur le moteur
+  # Docker. Le port n'est publie que sur 127.0.0.1. Jamais en production.
+  # Le conteneur ne recoit de la formation que ce dont un stagiaire a besoin :
+  # tps/, demos/, corriges/ (vide jusqu'a la publication des corriges) et quatre
+  # elements de lab/ en lecture seule (module labkafka, donnees, certificat de
+  # la CA, ce fichier). Le dossier parent n'est PAS monte : formateur/, plan/,
+  # slides/ et tout dossier ajoute plus tard restent hors du conteneur.
+  # Ces elements gardent le chemin qu'ils ont sur l'hote (FORMATION_DIR, exporte
+  # par scripts/lib.sh) : docker compose lance depuis un notebook lit ainsi ce
+  # fichier au meme endroit que sur l'hote.
+  # Poste du formateur : docker-compose.formateur.yml ajoute le dossier parent,
+  # pour les outils de formateur/ (activation : voir env.template).
+  jupyter:
+    image: ${JUPYTER_IMAGE:-m0uaad/kafka-dev-lab-jupyter:1}
+    build:
+      context: ./jupyter
+    container_name: jupyter
+    hostname: jupyter
+    networks: [kafka-dev-lab]
+    ports: ["127.0.0.1:${JUPYTER_PORT:-8888}:8888"]
+    mem_limit: 1g
+    init: true
+    working_dir: /notebooks
+    # Authentification, dossier racine et fichiers masques : jupyter/jupyter_server_config.py
+    command: ["jupyter", "lab", "--ip=0.0.0.0", "--port=8888", "--no-browser", "--allow-root"]
+    environment:
+      BS: *bootstrap
+      BS_SECURE: *bootstrap-secure
+      BS_OAUTH: *bootstrap-oauth
+      SCHEMA_REGISTRY_URL: http://schema-registry:8081
+      CONNECT_URL: http://connect:8083
+      KSQLDB_URL: http://ksqldb-server:8088
+      ELASTICSEARCH_URL: http://elasticsearch:9200
+      KEYCLOAK_URL: http://keycloak:8080
+      FORMATION_DIR: ${FORMATION_DIR:-/formation}
+      KAFKA_IMAGE: ${KAFKA_IMAGE:-m0uaad/kafka-lab-kafka:4.3.2-1}
+      JUPYTER_IMAGE: ${JUPYTER_IMAGE:-m0uaad/kafka-dev-lab-jupyter:1}
+      CONNECT_IMAGE: ${CONNECT_IMAGE:-m0uaad/kafka-dev-lab-connect:1}
+      PYTHONPATH: ${FORMATION_DIR:-/formation}/lab/jupyter
+      COMPOSE_PROJECT_NAME: kafka-dev-lab
+      # Vide par defaut : pas de jeton. VS Code en a besoin (voir README.md).
+      JUPYTER_TOKEN: ${JUPYTER_TOKEN:-}
+    volumes:
+      # Dossiers visibles dans JupyterLab
+      - ../tps:/notebooks/tps
+      - ../demos:/notebooks/demos
+      # Corriges : affiches dans JupyterLab des que le dossier n'est plus vide
+      # (jupyter_server_config.py). scripts/start.sh cree le dossier s'il manque.
+      - ../corriges:${FORMATION_DIR:-/formation}/corriges
+      # Elements de lab/ utiles aux TP, en lecture seule
+      - ./jupyter:${FORMATION_DIR:-/formation}/lab/jupyter:ro
+      - ./data:${FORMATION_DIR:-/formation}/lab/data:ro
+      - ./security/certs/ca.crt:${FORMATION_DIR:-/formation}/lab/security/certs/ca.crt:ro
+      - ./docker-compose.yml:${FORMATION_DIR:-/formation}/lab/docker-compose.yml:ro
+      - ./jupyter/jupyter_server_config.py:/etc/jupyter/jupyter_server_config.py:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on: *after-kafka
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8888/api', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  # ========================================================================
+  # SCHEMA : Schema Registry (serialisation Avro)
+  # ========================================================================
+  schema-registry:
+    image: ${SCHEMA_REGISTRY_IMAGE:-confluentinc/cp-schema-registry:8.3.2}
+    # ksqlDB lit et enregistre ses schemas dans le registre.
+    profiles: [schema, ksql]
+    container_name: schema-registry
+    hostname: schema-registry
+    networks: [kafka-dev-lab]
+    ports: ["${LAB_BIND_ADDRESS:-0.0.0.0}:${SCHEMA_REGISTRY_PORT:-8081}:8081"]
+    mem_limit: 768m
+    environment:
+      SCHEMA_REGISTRY_HOST_NAME: schema-registry
+      SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: PLAINTEXT://kafka-1:19092,PLAINTEXT://kafka-2:19092,PLAINTEXT://kafka-3:19092
+      SCHEMA_REGISTRY_KAFKASTORE_TOPIC: _schemas
+      SCHEMA_REGISTRY_KAFKASTORE_TOPIC_REPLICATION_FACTOR: 3
+      SCHEMA_REGISTRY_SCHEMA_COMPATIBILITY_LEVEL: BACKWARD
+      SCHEMA_REGISTRY_HEAP_OPTS: -Xms128m -Xmx384m
+    depends_on: *after-kafka
+    healthcheck:
+      # L'image cp-schema-registry 8.3 ne contient ni curl, ni wget, ni nc : test en Python.
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8081/subjects', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 20s
+
+  # ========================================================================
+  # CONNECT : Kafka Connect, Elasticsearch et Kibana
+  # ========================================================================
+  # Kafka Connect distribue : connecteurs FileStream (livres par Apache Kafka)
+  # et sink Elasticsearch (ajoute a l'image, voir images/connect/Dockerfile).
+  connect:
+    image: ${CONNECT_IMAGE:-m0uaad/kafka-dev-lab-connect:1}
+    build:
+      context: ./images/connect
+      args:
+        KAFKA_IMAGE: ${KAFKA_IMAGE:-m0uaad/kafka-lab-kafka:4.3.2-1}
+    profiles: [connect]
+    container_name: connect
+    hostname: connect
+    networks: [kafka-dev-lab]
+    ports: ["${LAB_BIND_ADDRESS:-0.0.0.0}:${CONNECT_PORT:-8083}:8083"]
+    mem_limit: 1g
+    command: ["/opt/kafka/bin/connect-distributed.sh", "/opt/lab/connect/connect-distributed.properties"]
+    environment:
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+      KAFKA_LOG4J_OPTS: -Dlog4j2.configurationFile=/opt/kafka/config/connect-log4j2.yaml
+    volumes:
+      - ./config/connect:/opt/lab/connect:ro
+      - ./data:/opt/lab/data:ro
+      # Fichiers des connecteurs FileStream. /var/lib/kafka appartient a appuser
+      # dans l'image : le volume herite de ces droits (un nouveau chemin serait
+      # cree par Docker avec root comme proprietaire et le sink echouerait).
+      - connect-files:/var/lib/kafka
+    depends_on: *after-kafka
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8083/ >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 30s
+
+  # [LAB] un seul noeud, sans authentification ni TLS, 512 Mo de heap.
+  elasticsearch:
+    image: ${ELASTICSEARCH_IMAGE:-docker.elastic.co/elasticsearch/elasticsearch:8.19.26}
+    profiles: [connect]
+    container_name: elasticsearch
+    hostname: elasticsearch
+    networks: [kafka-dev-lab]
+    ports: ["${LAB_BIND_ADDRESS:-0.0.0.0}:${ELASTICSEARCH_PORT:-9200}:9200"]
+    mem_limit: 1200m
+    environment:
+      discovery.type: single-node
+      cluster.name: novashop-search
+      xpack.security.enabled: "false"
+      xpack.ml.enabled: "false"
+      # Un disque presque plein sur le poste ne doit pas bloquer les index.
+      cluster.routing.allocation.disk.threshold_enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    volumes:
+      - elasticsearch-data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=3s' >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 24
+      start_period: 30s
+
+  kibana:
+    image: ${KIBANA_IMAGE:-docker.elastic.co/kibana/kibana:8.19.26}
+    profiles: [connect]
+    container_name: kibana
+    hostname: kibana
+    networks: [kafka-dev-lab]
+    ports: ["${LAB_BIND_ADDRESS:-0.0.0.0}:${KIBANA_PORT:-5601}:5601"]
+    mem_limit: 1200m
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+      SERVER_NAME: kibana
+      NODE_OPTIONS: --max-old-space-size=768
+      TELEMETRY_OPTIN: "false"
+      TELEMETRY_ALLOWCHANGINGOPTINSTATUS: "false"
+    depends_on:
+      elasticsearch: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:5601/api/status | grep -q '\"level\":\"available\"' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+
+  # ========================================================================
+  # KSQL : serveur ksqlDB
+  # ========================================================================
+  # Client SQL : docker exec -it ksqldb-server ksql http://localhost:8088
+  ksqldb-server:
+    image: ${KSQLDB_IMAGE:-confluentinc/cp-ksqldb-server:8.3.2}
+    profiles: [ksql]
+    container_name: ksqldb-server
+    hostname: ksqldb-server
+    networks: [kafka-dev-lab]
+    ports: ["${LAB_BIND_ADDRESS:-0.0.0.0}:${KSQLDB_PORT:-8088}:8088"]
+    mem_limit: 1g
+    environment:
+      KSQL_BOOTSTRAP_SERVERS: *bootstrap
+      KSQL_LISTENERS: http://0.0.0.0:8088
+      KSQL_KSQL_SERVICE_ID: novashop_
+      KSQL_KSQL_SCHEMA_REGISTRY_URL: http://schema-registry:8081
+      KSQL_KSQL_INTERNAL_TOPIC_REPLICAS: 3
+      KSQL_KSQL_SINK_REPLICAS: 3
+      KSQL_KSQL_STREAMS_REPLICATION_FACTOR: 3
+      KSQL_KSQL_LOGGING_PROCESSING_TOPIC_AUTO_CREATE: "true"
+      KSQL_KSQL_LOGGING_PROCESSING_STREAM_AUTO_CREATE: "true"
+      KSQL_KSQL_LOGGING_PROCESSING_TOPIC_REPLICATION_FACTOR: 3
+      # [LAB] pas de cache ni d'attente : chaque message met a jour la table
+      # aussitot. Par defaut, ksqlDB regroupe les mises a jour (cache de 10 Mo,
+      # commit toutes les 2 s).
+      KSQL_KSQL_STREAMS_CACHE_MAX_BYTES_BUFFERING: 0
+      KSQL_KSQL_STREAMS_COMMIT_INTERVAL_MS: 500
+      KSQL_HEAP_OPTS: -Xms256m -Xmx512m
+    depends_on:
+      <<: *after-kafka
+      schema-registry: {condition: service_healthy}
+    healthcheck:
+      # L'image ne contient ni curl ni wget : requete HTTP avec bash (/dev/tcp).
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8088 && printf 'GET /healthcheck HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"isHealthy\":true' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 24
+      start_period: 30s
+
+  # ========================================================================
+  # CORE : emetteur de jetons (Keycloak) pour le listener OAUTH des brokers
+  # ========================================================================
+  # Demarre avant les brokers, qui lisent ses cles publiques au demarrage.
+  # Console : http://localhost:8180 (admin / kafka-lab). Royaume novashop,
+  # importe au demarrage depuis config/keycloak/novashop-realm.json.
+  # [LAB] mode developpement : HTTP, base en memoire, secrets des clients en
+  # clair dans le fichier du royaume.
+  keycloak:
+    image: ${KEYCLOAK_IMAGE:-quay.io/keycloak/keycloak:26.8.2}
+    container_name: keycloak
+    hostname: keycloak
+    networks: [kafka-dev-lab]
+    ports: ["${LAB_BIND_ADDRESS:-0.0.0.0}:${KEYCLOAK_PORT:-8180}:8080"]
+    mem_limit: 1g
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-kafka-lab}
+      KC_HEALTH_ENABLED: "true"
+      JAVA_OPTS_KC_HEAP: -Xms256m -Xmx512m
+    volumes:
+      - ./config/keycloak:/opt/keycloak/data/import:ro
+    healthcheck:
+      # L'image ne contient ni curl ni wget : requete HTTP avec bash (/dev/tcp).
+      # Port 9000 : interface de gestion de Keycloak (health, metrics).
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"status\": \"UP\"' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  # ========================================================================
+  # MONITORING : Prometheus, Grafana, kafka-exporter (lag des groupes)
+  # ========================================================================
+  prometheus:
+    image: ${PROMETHEUS_IMAGE:-prom/prometheus:v3.15.1}
+    profiles: [monitoring]
+    container_name: prometheus
+    networks: [kafka-dev-lab]
+    ports: ["${LAB_BIND_ADDRESS:-0.0.0.0}:${PROMETHEUS_PORT:-9090}:9090"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=3d
+      - --web.enable-lifecycle
+    volumes:
+      - ./monitoring/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:9090/-/ready >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  grafana:
+    image: ${GRAFANA_IMAGE:-grafana/grafana:13.2.4}
+    profiles: [monitoring]
+    container_name: grafana
+    networks: [kafka-dev-lab]
+    ports: ["${LAB_BIND_ADDRESS:-0.0.0.0}:${GRAFANA_PORT:-3000}:3000"]
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-kafka-lab}
+      # [LAB] consultation sans authentification (role Viewer).
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/kafka-cluster.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      prometheus: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  # Lag des consumer groups calcule cote cluster (offsets commites
+  # compares aux offsets de fin de partition).
+  kafka-exporter:
+    image: ${KAFKA_EXPORTER_IMAGE:-danielqsj/kafka-exporter:v1.9.0}
+    profiles: [monitoring]
+    container_name: kafka-exporter
+    networks: [kafka-dev-lab]
+    restart: on-failure
+    command:
+      - --kafka.server=kafka-1:19092
+      - --kafka.server=kafka-2:19092
+      - --kafka.server=kafka-3:19092
+      - --kafka.version=3.9.0
+      - --topic.filter=^[^_].*
+      - --group.filter=.*
+    depends_on: *after-kafka
+
+networks:
+  kafka-dev-lab:
+    name: kafka-dev-lab
+
+volumes:
+  kafka-1-data:
+  kafka-2-data:
+  kafka-3-data:
+  prometheus-data:
+  grafana-data:
+  connect-files:
+  elasticsearch-data:

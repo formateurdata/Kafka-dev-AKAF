@@ -1,0 +1,5 @@
+# Environnement Python des TP (versions figees le 01/12/2026).
+# Les extras avro et schemaregistry ajoutent fastavro et le client du Schema Registry.
+jupyterlab==4.6.4
+confluent-kafka[avro,schemaregistry]==2.16.0
+requests==2.34.2
