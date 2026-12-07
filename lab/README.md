@@ -11,6 +11,7 @@ Depuis le dossier `lab/` :
 ```bash
 bash scripts/prepare.sh        # une fois : images et certificats
 bash scripts/start.sh core     # jour 1
+bash scripts/jupyter-url.sh    # liens de JupyterLab, jeton compris : navigateur et VS Code
 bash scripts/validate.sh
 bash scripts/start.sh full     # jour 2 : ajoute les services, sans redémarrer le cluster
 bash scripts/selftest.sh       # test de bout en bout, en mode full
@@ -20,7 +21,8 @@ bash scripts/selftest.sh       # test de bout en bout, en mode full
 |---|---|
 | `prepare.sh` | Télécharge les images, construit celles du lab si elles ne sont pas publiées, génère les certificats |
 | `start.sh [core\|full] [profil ...]` | Démarre le lab et crée les comptes SCRAM |
-| `validate.sh` | Vérifie les services démarrés (33 contrôles en mode `full` sur le poste du formateur, 34 sur une machine de stagiaire : le cloisonnement de JupyterLab y est contrôlé) |
+| `jupyter-url.sh` | Affiche les liens de JupyterLab, jeton compris, pour le navigateur et pour VS Code |
+| `validate.sh` | Vérifie les services démarrés (35 contrôles en mode `full` sur le poste du formateur, 36 sur une machine de stagiaire : le cloisonnement de JupyterLab y est contrôlé ; 3 de plus avec le profil `load`) |
 | `selftest.sh` | Rejoue en Python les gestes de la formation (détail en section 6) |
 | `stop.sh [--down]` | Arrête les conteneurs, données conservées |
 | `reset.sh [--yes]` | Supprime conteneurs et volumes : lab vierge |
@@ -41,14 +43,25 @@ Un port déjà pris sur le poste fait échouer `start.sh` avec le nom du port et
 | `ksql` | `ksqldb-server` (et `schema-registry`) | Flux et tables ksqlDB |
 | `monitoring` | `prometheus`, `grafana`, `kafka-exporter` | Débit et lag des groupes |
 | `full` | Tout ce qui précède | Jour 2 |
+| `load` (à la demande) | `loadgen-producer`, `loadgen-consumer` | Trafic continu, pour montrer un topic qui reçoit des messages en permanence |
 
 `bash scripts/start.sh core schema ksql` démarre le cœur et deux profils seulement, pour un poste limité en mémoire.
+
+Le profil `load` ne fait partie ni de `core` ni de `full` : il se demande par son nom, `bash scripts/start.sh core load`, et peut s'ajouter à un lab déjà démarré. Un producteur envoie 100 messages par seconde dans le topic `loadgen` (6 partitions, 3 répliques, `min.insync.replicas=2`, volume borné à 10 Mo par partition), et le groupe `loadgen-consumers` les lit. Les deux conteneurs occupent 0,3 Go (mesure du 06/12/2026). Avec le profil `monitoring`, Prometheus collecte leurs métriques de client, affichées par deux panneaux du dashboard Grafana. Ce sont les scripts du lab Kafka Administration, déjà présents dans l'image Kafka.
+
+Exemple, les répliques synchronisées pendant l'arrêt d'un broker (relevé du 06/12/2026) :
+
+```bash
+docker exec kafka-tools bash -c 'kafka-topics.sh --bootstrap-server $BS --describe --topic loadgen'   # Isr: 3,1,2
+docker stop kafka-3      # la même commande donne Isr: 1,2 ; le producteur continue d'écrire
+docker start kafka-3     # une dizaine de secondes plus tard : Isr: 1,2,3
+```
 
 Keycloak fait partie du cœur parce que les brokers téléchargent ses clés publiques à leur démarrage : sans lui, un broker dont le listener OAUTH est configuré s'arrête (`UnknownHostException: keycloak`, observé le 01/12/2026). Compose démarre donc Keycloak avant les brokers.
 
 | Interface | Adresse | Identifiants |
 |---|---|---|
-| JupyterLab | http://localhost:8888 | aucun (ou jeton `JUPYTER_TOKEN`) |
+| JupyterLab | lien affiché par `start.sh` et par `jupyter-url.sh` | jeton, compris dans le lien |
 | Kafka UI | http://localhost:8080 | aucun |
 | Keycloak | http://localhost:8180 | `admin` / `kafka-lab`, royaume `novashop` |
 | Schema Registry | http://localhost:8081 | aucun |
@@ -59,12 +72,28 @@ Keycloak fait partie du cœur parce que les brokers téléchargent ses clés pub
 | Grafana | http://localhost:3000 | `admin` / `kafka-lab`, ou consultation anonyme |
 | Prometheus | http://localhost:9090 | aucun |
 
+**Jeton de JupyterLab.** JupyterLab est toujours protégé par un jeton. Sans réglage, il en tire un nouveau à chaque démarrage de son conteneur : `start.sh` affiche le lien à ouvrir, et `bash scripts/jupyter-url.sh` le redonne à tout moment. Pour un lien qui ne change pas, fixer `JUPYTER_TOKEN` dans `.env`.
+
+**VS Code.** Le script affiche le lien pour VS Code et le copie dans le presse-papiers :
+
+```bash
+bash scripts/jupyter-url.sh
+```
+
+```
+Navigateur : http://localhost:8888/lab?token=<jeton>
+VS Code    : http://localhost:8888/?token=<jeton>
+Le lien pour VS Code est dans le presse-papiers.
+```
+
+Dans un notebook ouvert par VS Code : sélecteur de noyau, *Select Another Kernel*, *Existing Jupyter Server*, puis coller le lien. Avec un jeton tiré au démarrage, le lien est à recoller après chaque redémarrage du lab.
+
 ### Versions
 
 | Composant | Image |
 |---|---|
 | Apache Kafka 4.3.2 (KRaft) | `m0uaad/kafka-lab-kafka:4.3.2-1`, image du lab Kafka Administration, reprise telle quelle |
-| JupyterLab | `m0uaad/kafka-dev-lab-jupyter:1` : Python 3.13.15, JupyterLab 4.6.4, confluent-kafka 2.16.0 avec les extras `avro` et `schemaregistry`, requests 2.34.2 |
+| JupyterLab | `m0uaad/kafka-dev-lab-jupyter:2` : Python 3.13.15, uv 0.13.13, JupyterLab 4.6.4, confluent-kafka 2.16.0 avec les extras `avro` et `schemaregistry`, requests 2.34.2 |
 | Kafka Connect | `m0uaad/kafka-dev-lab-connect:1` : image Kafka du lab et sink Elasticsearch de Confluent 16.0.1 |
 | Schema Registry, ksqlDB | `confluentinc/cp-schema-registry:8.3.2`, `confluentinc/cp-ksqldb-server:8.3.2` |
 | Elasticsearch, Kibana | 8.19.26 (le sink 16.x demande Elasticsearch 8.x ou 9.x) |
@@ -91,7 +120,7 @@ Durées observées : `core` depuis un lab vierge en 32 à 41 s, passage de `core
 JupyterLab montre deux dossiers, `tps/` et `demos/`, et un troisième, `corriges/`, dès que ce dossier contient les corrigés (ils sont publiés après la session ; arrêter puis redémarrer le lab pour le voir apparaître). JupyterLab sert à trois choses :
 
 - **éditer** les fichiers Python des TP (producteur, consommateur, transactions) ;
-- **exécuter** ces fichiers dans un terminal (*File > New > Terminal*), deux terminaux côte à côte pour observer un rééquilibrage ou arrêter un processus par `Ctrl+C` ;
+- **exécuter** ces fichiers dans un terminal (*File > New > Terminal*), par `uv run script.py`, deux terminaux côte à côte pour observer un rééquilibrage ou arrêter un processus par `Ctrl+C` ;
 - **vérifier** dans un notebook : appels REST (Schema Registry, Connect, ksqlDB), API Admin, contrôles de fin d'étape.
 
 Le module `labkafka` (`lab/jupyter/labkafka.py`), déjà dans le chemin Python, fournit les adresses et la connexion :
@@ -108,7 +137,7 @@ p.flush(10)
 
 | Élément | Contenu |
 |---|---|
-| `conf(**reglages)` | Connexion au listener INTERNAL, sans authentification |
+| `conf(**reglages)` | Connexion sans authentification : listener INTERNAL dans JupyterLab, listener EXTERNAL sur la machine |
 | `conf_scram(utilisateur, mot_de_passe, **reglages)` | Listener SECURE : TLS et SCRAM-SHA-512 |
 | `conf_oauth(client_id, secret, **reglages)` | Listener OAUTH : TLS et OAUTHBEARER, jeton demandé à Keycloak par le client |
 | `commandes()` | Couples (clé, valeur) de `data/orders.txt` |
@@ -122,6 +151,33 @@ p.flush(10)
 | `BS`, `BS_SECURE`, `BS_OAUTH`, `SCHEMA_REGISTRY_URL`, `CONNECT_URL`, `KSQLDB_URL`, `ELASTICSEARCH_URL`, `KIBANA_URL`, `TOKEN_URL`, `CA_PEM`, `DATA_DIR` | Adresses et chemins |
 
 La CLI Kafka (`kafka-topics.sh`, `kafka-console-consumer.sh`...) est dans le conteneur `tools` : `docker compose exec tools bash`, ou `tools("...")` depuis Python.
+
+### Lancer un script : `uv run`, dans JupyterLab ou sur la machine
+
+Tout script Python de la formation se lance par `uv run script.py`, jamais par `python script.py`.
+
+| Où | Ce que fait `uv run` | Adresses visées par `labkafka` |
+|---|---|---|
+| Terminal de JupyterLab | Emploie le Python de l'image, qui contient déjà les dépendances (`jupyter/requirements.txt`). Rien n'est téléchargé, aucun `.venv` n'est créé (`UV_NO_PROJECT=1` dans l'image) | Noms des conteneurs : `kafka-1:19092`, `http://schema-registry:8081`... |
+| Terminal de la machine qui héberge le lab | Lit `pyproject.toml` et `uv.lock`, à la racine de la formation, et crée `.venv/` au premier lancement (PyPI requis cette fois-là). `prepare.sh` le fait à l'installation | Ports publiés : `localhost:9092,localhost:9192,localhost:9292`, `http://localhost:8081`... Les ports changés dans `lab/.env` sont pris en compte |
+
+```bash
+# sur la machine, depuis le dépôt cloné
+cd tps/jour1/tp2-producteur
+uv run producteur.py
+```
+
+`labkafka` reconnaît où il tourne : dans JupyterLab, Compose lui donne les adresses par des variables d'environnement (`BS`...) ; sans elles, il vise les ports publiés.
+
+Limites hors de JupyterLab :
+
+- les listeners SECURE et OAUTH ne sont pas publiés sur la machine. `conf_scram()`, `conf_oauth()`, `BS_SECURE` et `BS_OAUTH` arrêtent alors le script avec un message qui renvoie à JupyterLab. Sont concernés le TP 8 et les démonstrations D8 et D10 ;
+- les notebooks restent dans JupyterLab ;
+- sur une machine Linux, un fichier créé par un script lancé dans JupyterLab appartient à `root` (`mesures.json`, `journaux/`) : pour un même TP, rester du même côté.
+
+`prepare.sh` installe `uv` sur une machine Linux qui ne l'a pas, dans `~/.local/bin`, en copiant le binaire de l'image JupyterLab. Sur macOS : `brew install uv`.
+
+Les versions de `pyproject.toml` et de `jupyter/requirements.txt` doivent rester les mêmes. Après un changement : `uv lock` à la racine, et une nouvelle image (`docker compose build jupyter`, en changeant son numéro dans `docker-compose.yml`, `env.template` et `scripts/lib.sh`).
 
 Les notebooks de démonstration (`demos/jourN/dM-nom/demo.ipynb`) sont générés depuis `demo.source.py` par `jupyter/build_notebooks.py`. Mode d'emploi : `formateur/demos/README.md`.
 
@@ -211,7 +267,7 @@ Trois comportements à connaître pour préparer les TP, constatés pendant ces 
 | JWKS lu en HTTP par les brokers | HTTPS |
 | Elasticsearch à un nœud, sans authentification ni TLS | Cluster sécurisé |
 | ksqlDB sans cache, commit toutes les 500 ms | Valeurs par défaut (cache de 10 Mo, 2 s) |
-| JupyterLab sans jeton, socket Docker monté | Aucun équivalent : outil de formation |
+| JupyterLab en HTTP, protégé par un seul jeton, socket Docker monté | Aucun équivalent : outil de formation |
 | `group.initial.rebalance.delay.ms=0`, `log.retention.check.interval.ms=30000` | Valeurs par défaut (3 s, 5 min) |
 | CA auto-signée, mot de passe unique des magasins de clés | PKI d'entreprise |
 
@@ -220,9 +276,10 @@ Trois comportements à connaître pour préparer les TP, constatés pendant ces 
 | Retiré | Ajouté |
 |---|---|
 | `kafka-4` (ajout d'un broker), `kafka-cloud` et MirrorMaker 2 | `ksqldb-server`, `elasticsearch`, `kibana`, `keycloak` |
-| Générateur de charge `loadgen` | Listener OAUTH sur les trois brokers |
+| | Listener OAUTH sur les trois brokers |
 | `incident.sh`, scripts du TP final, `selftest.sh` d'administration | `selftest.py`, écrit pour le parcours développement |
-| Modes `extended` et profils `scale`, `mirror`, `load`, `ecosystem` | Profils `schema`, `connect`, `ksql`, `monitoring` |
+| Modes `extended` et profils `scale`, `mirror`, `ecosystem` | Profils `schema`, `connect`, `ksql`, `monitoring` |
+| | Le générateur de charge `loadgen` est conservé, sous le profil `load`, à la demande |
 | | Sink Elasticsearch dans l'image Connect ; Avro et Schema Registry dans l'image JupyterLab |
 | | Comptes SCRAM créés au démarrage ; `conf()`, `conf_scram()`, `conf_oauth()`, `commandes()` dans `labkafka` |
 

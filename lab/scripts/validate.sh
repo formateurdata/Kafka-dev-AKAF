@@ -27,6 +27,18 @@ for c in kafka-1 kafka-2 kafka-3; do check "$c sain (healthcheck)" healthy "$c";
 check "kafka-tools demarre" running kafka-tools
 check "kafka-ui demarre" running kafka-ui
 check "jupyter sain (healthcheck)" healthy jupyter
+# Code HTTP de l'API de JupyterLab, vue du conteneur, avec le jeton donne.
+jupyter_api() {
+  docker exec jupyter python3 -c '
+import sys, urllib.error, urllib.request
+try:
+    print(urllib.request.urlopen("http://localhost:8888/api/kernelspecs?token=" + sys.argv[1], timeout=5).status)
+except urllib.error.HTTPError as e:
+    print(e.code)' "$1" 2>/dev/null
+}
+check "JupyterLab : uv present (les scripts des TP se lancent par uv run)" docker exec jupyter uv --version
+check "JupyterLab protege par un jeton (API refusee sans lui)" test "$(jupyter_api '')" = 403
+check "JupyterLab : le jeton donne par jupyter-url.sh est accepte" test "$(jupyter_api "$(jupyter_token)")" = 200
 
 echo "== Cluster Kafka (depuis le conteneur tools)"
 # Un seul appel au conteneur pour limiter le nombre de JVM lancees.
@@ -159,6 +171,19 @@ if running prometheus; then
   if running kafka-exporter; then
     check "kafka-exporter repond (lag des groupes)" dc exec -T tools bash -c "wget -qO- http://kafka-exporter:9308/metrics | grep -q '^kafka_brokers'"
   fi
+fi
+
+if running loadgen-producer || running loadgen-consumer; then
+  echo "== Trafic continu (profil load)"
+  check "loadgen-producer demarre" running loadgen-producer
+  check "loadgen-consumer demarre" running loadgen-consumer
+  # Somme des offsets de fin du topic, relevee deux fois a 3 s d'intervalle.
+  loadgen_end() {
+    kt bash -c 'kafka-get-offsets.sh --bootstrap-server "$BS" --topic "${LOADGEN_TOPIC:-loadgen}" 2>/dev/null' </dev/null \
+      | awk -F: '{s += $3} END {print s + 0}'
+  }
+  loadgen_before="$(loadgen_end)"; sleep 3; loadgen_after="$(loadgen_end)"
+  check "Topic loadgen : des messages arrivent ($loadgen_before puis $loadgen_after)" test "$loadgen_after" -gt "$loadgen_before"
 fi
 
 echo "== Cloisonnement de JupyterLab"

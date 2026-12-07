@@ -26,6 +26,17 @@ scrape_configs:
         target_label: instance
         replacement: "$1"
 
+  # Clients Java du trafic continu (profil load). Sans ce profil, les deux
+  # cibles sont simplement absentes : aucune alerte ne porte sur elles.
+  - job_name: kafka-clients
+    static_configs:
+      - targets: [loadgen-producer:9404, loadgen-consumer:9404]
+    relabel_configs:
+      - source_labels: [__address__]
+        regex: "([^:]+):\\d+"
+        target_label: instance
+        replacement: "$1"
+
   # Lag des consumer groups et offsets des partitions (kafka-exporter).
   - job_name: kafka-exporter
     static_configs:

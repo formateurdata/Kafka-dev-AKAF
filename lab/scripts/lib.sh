@@ -28,7 +28,7 @@ KIBANA_PORT="${KIBANA_PORT:-5601}"
 KEYCLOAK_PORT="${KEYCLOAK_PORT:-8180}"
 JUPYTER_PORT="${JUPYTER_PORT:-8888}"
 BS_INTERNAL="kafka-1:19092,kafka-2:19092,kafka-3:19092"
-JUPYTER_IMAGE="${JUPYTER_IMAGE:-m0uaad/kafka-dev-lab-jupyter:1}"
+JUPYTER_IMAGE="${JUPYTER_IMAGE:-m0uaad/kafka-dev-lab-jupyter:2}"
 CONNECT_IMAGE="${CONNECT_IMAGE:-m0uaad/kafka-dev-lab-connect:1}"
 # Nom du projet Compose (champ name de docker-compose.yml).
 LAB_PROJECT="kafka-dev-lab"
@@ -51,6 +51,14 @@ dc() { (cd "$LAB_DIR" && docker compose "$@"); }
 # Commande Kafka dans le conteneur tools (sans TTY, pour les scripts).
 kt() { dc exec -T tools "$@"; }
 
+# Jeton du JupyterLab en cours d'execution : celui de JUPYTER_TOKEN, ou celui
+# que JupyterLab a tire au demarrage du conteneur. Vide si le serveur ne repond pas.
+jupyter_token() {
+  docker exec jupyter python3 -c '
+from jupyter_server.serverapp import list_running_servers
+print(next(iter(list_running_servers()))["token"])' 2>/dev/null
+}
+
 # Attend qu'une commande reussisse (timeout en secondes).
 wait_for() {
   local timeout="$1"; shift
@@ -62,14 +70,16 @@ wait_for() {
 }
 
 # Profils du lab, et les memes sous forme d'options (stop, reset, prepare).
-PROFILE_NAMES="schema connect ksql monitoring"
-ALL_PROFILES="--profile schema --profile connect --profile ksql --profile monitoring"
+# load (trafic continu) ne fait partie d'aucun mode : il se demande par son nom.
+PROFILE_NAMES="schema connect ksql monitoring load"
+FULL_PROFILES="--profile schema --profile connect --profile ksql --profile monitoring"
+ALL_PROFILES="$FULL_PROFILES --profile load"
 
 # Profils Compose correspondant a un mode.
 profiles_for_mode() {
   case "$1" in
     core) echo "" ;;
-    full) echo "$ALL_PROFILES" ;;
+    full) echo "$FULL_PROFILES" ;;
     *)    return 1 ;;
   esac
 }

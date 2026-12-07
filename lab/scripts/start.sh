@@ -10,7 +10,11 @@
 #   connect     connect, elasticsearch, kibana
 #   ksql        ksqldb-server (et schema-registry)
 #   monitoring  prometheus, grafana, kafka-exporter
-# Exemple : scripts/start.sh core schema ksql
+# Profil a la demande, absent de core comme de full :
+#   load        loadgen-producer, loadgen-consumer : trafic continu sur
+#               le topic loadgen (100 messages par seconde)
+# Exemples : scripts/start.sh core schema ksql
+#            scripts/start.sh core load
 # Memoire mesuree : voir README.md.
 #
 # Les services deja demarres le restent : passer de core a full ne
@@ -126,7 +130,9 @@ kt bash -c '
 echo
 ok "Lab demarre (mode $MODE)"
 echo "  Kafka UI         http://localhost:${KAFKA_UI_PORT}"
-echo "  JupyterLab       http://localhost:${JUPYTER_PORT}${JUPYTER_TOKEN:+/lab?token=$JUPYTER_TOKEN}   (notebooks, fichiers Python et terminaux des TP)"
+JUPYTER_LINK="http://localhost:${JUPYTER_PORT}/lab?token=$(jupyter_token)"
+echo "  JupyterLab       $JUPYTER_LINK   (notebooks, fichiers Python et terminaux des TP)"
+echo "                   lien pour VS Code : scripts/jupyter-url.sh"
 echo "  Keycloak         http://localhost:${KEYCLOAK_PORT}   (admin / kafka-lab, royaume novashop)"
 if active schema || active ksql; then
   echo "  Schema Registry  http://localhost:${SCHEMA_REGISTRY_PORT}"
@@ -142,6 +148,9 @@ fi
 if active monitoring; then
   echo "  Prometheus       http://localhost:${PROMETHEUS_PORT}"
   echo "  Grafana          http://localhost:${GRAFANA_PORT}   (admin / kafka-lab, ou consultation anonyme)"
+fi
+if active load; then
+  echo "  Trafic continu   topic loadgen, groupe loadgen-consumers   (arret : docker stop loadgen-producer loadgen-consumer)"
 fi
 echo "  CLI Kafka : docker compose exec tools bash"
 echo

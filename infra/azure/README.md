@@ -19,7 +19,7 @@ Au premier démarrage, cloud-init lance `scripts/bootstrap.sh` sur la VM :
 1. installation de Docker Engine et de Docker Compose depuis le dépôt officiel de Docker ;
 2. ajout du compte `kafka` au groupe `docker` ;
 3. clone du dépôt des supports (`repo_url`) dans `~/kafka-dev` ;
-4. `prepare.sh` : téléchargement des images, construction sur la VM des images JupyterLab et Kafka Connect si elles ne sont pas publiées, génération des certificats propres à la VM ;
+4. `prepare.sh` : téléchargement des images, construction sur la VM des images JupyterLab et Kafka Connect si elles ne sont pas publiées, génération des certificats propres à la VM, installation de `uv` et de l'environnement Python de la machine (`.venv`), pour les scripts lancés hors de JupyterLab ;
 5. `.env` créé depuis `env.template`, avec `LAB_BIND_ADDRESS=127.0.0.1` et le jeton de JupyterLab (`JUPYTER_TOKEN`) ;
 6. `start.sh full` (ou le mode de `lab_mode`), puis `validate.sh`.
 
@@ -113,7 +113,7 @@ Sur le poste du formateur, les ports locaux du tunnel sont préfixés par 1, pou
 
 | Interface | Lab Azure (tunnel) | Lab local | Identifiants |
 |---|---|---|---|
-| JupyterLab | http://localhost:18888/?token=kafka-lab | http://localhost:8888 | jeton `kafka-lab` |
+| JupyterLab | http://localhost:18888/?token=kafka-lab | lien donné par `bash lab/scripts/jupyter-url.sh` | jeton `kafka-lab` sur Azure, jeton tiré au démarrage en local |
 | Kafka UI | http://localhost:18080 | http://localhost:8080 | aucun |
 | Kibana | http://localhost:15601 | http://localhost:5601 | aucun |
 | Keycloak | http://localhost:18180 | http://localhost:8180 | `admin` / `kafka-lab` |
@@ -195,7 +195,7 @@ Les valeurs se mettent dans `terraform.tfvars`. `allowed_ssh_cidrs` et `repo_url
 | `extra_ssh_public_keys` | `[]` | Clés publiques en plus de la clé générée, à la création seulement |
 | `lab_mode` | `full` | Mode démarré à la création : `core` ou `full` |
 | `start_lab` | `true` | `false` : la VM est préparée, le lab n'est pas démarré |
-| `jupyter_token` | chaîne vide | Jeton de JupyterLab ; vide : sans jeton |
+| `jupyter_token` | chaîne vide | Jeton de JupyterLab ; vide : jeton tiré à chaque démarrage, à lire sur la VM par `bash lab/scripts/jupyter-url.sh` |
 | `auto_shutdown_time` | `1900` | Heure de l'arrêt quotidien (HHMM) ; chaîne vide : aucun arrêt |
 | `auto_shutdown_timezone` | `Romance Standard Time` | Fuseau de l'arrêt, heure de Paris |
 | `tags` | `{}` | Étiquettes ajoutées aux ressources |

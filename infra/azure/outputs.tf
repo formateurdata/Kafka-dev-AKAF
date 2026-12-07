@@ -32,7 +32,7 @@ output "tunnel_command" {
 }
 
 output "jupyter_url" {
-  description = "Adresse de JupyterLab a travers le tunnel du formateur, jeton compris. A donner aussi a VS Code (Existing Jupyter Server)."
+  description = "Adresse de JupyterLab a travers le tunnel du formateur, jeton compris quand jupyter_token est defini (sinon : jeton a lire sur la VM par lab/scripts/jupyter-url.sh). A donner aussi a VS Code (Existing Jupyter Server)."
   value       = var.jupyter_token == "" ? "http://localhost:18888/" : "http://localhost:18888/?token=${var.jupyter_token}"
 }
 

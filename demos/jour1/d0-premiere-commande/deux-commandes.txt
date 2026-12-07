@@ -1,0 +1,2 @@
+C002|{"order_id":"O-1001","customer":"C002","amount":15.03,"city":"Lille"}
+C002|{"order_id":"O-1003","customer":"C002","amount":151.31,"city":"Paris"}

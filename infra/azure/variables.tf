@@ -109,7 +109,7 @@ variable "start_lab" {
 }
 
 variable "jupyter_token" {
-  description = "Jeton de JupyterLab, ecrit dans lab/.env sur la VM (JUPYTER_TOKEN). Requis pour brancher VS Code sur le serveur ; convention du lab : kafka-lab. Chaine vide : JupyterLab sans jeton."
+  description = "Jeton de JupyterLab, ecrit dans lab/.env sur la VM (JUPYTER_TOKEN). Requis pour brancher VS Code sur le serveur ; convention du lab : kafka-lab. Chaine vide : JupyterLab tire un jeton a chaque demarrage, a lire sur la VM par lab/scripts/jupyter-url.sh."
   type        = string
   default     = ""
 

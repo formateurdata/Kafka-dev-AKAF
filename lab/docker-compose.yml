@@ -9,6 +9,7 @@
 #   connect     connect, elasticsearch, kibana                        (Kafka Connect)
 #   ksql        ksqldb-server (et schema-registry)                    (ksqlDB)
 #   monitoring  prometheus, grafana, kafka-exporter                   (lag, debit)
+#   load        loadgen-producer, loadgen-consumer                    (trafic continu, a la demande)
 #
 # Demarrage recommande : scripts/start.sh core | full
 # Toutes les variables ${...} ont une valeur par defaut : le fichier .env
@@ -161,7 +162,7 @@ services:
   # Poste du formateur : docker-compose.formateur.yml ajoute le dossier parent,
   # pour les outils de formateur/ (activation : voir env.template).
   jupyter:
-    image: ${JUPYTER_IMAGE:-m0uaad/kafka-dev-lab-jupyter:1}
+    image: ${JUPYTER_IMAGE:-m0uaad/kafka-dev-lab-jupyter:2}
     build:
       context: ./jupyter
     container_name: jupyter
@@ -184,11 +185,12 @@ services:
       KEYCLOAK_URL: http://keycloak:8080
       FORMATION_DIR: ${FORMATION_DIR:-/formation}
       KAFKA_IMAGE: ${KAFKA_IMAGE:-m0uaad/kafka-lab-kafka:4.3.2-1}
-      JUPYTER_IMAGE: ${JUPYTER_IMAGE:-m0uaad/kafka-dev-lab-jupyter:1}
+      JUPYTER_IMAGE: ${JUPYTER_IMAGE:-m0uaad/kafka-dev-lab-jupyter:2}
       CONNECT_IMAGE: ${CONNECT_IMAGE:-m0uaad/kafka-dev-lab-connect:1}
       PYTHONPATH: ${FORMATION_DIR:-/formation}/lab/jupyter
       COMPOSE_PROJECT_NAME: kafka-dev-lab
-      # Vide par defaut : pas de jeton. VS Code en a besoin (voir README.md).
+      # Vide par defaut : JupyterLab tire un jeton a chaque demarrage du conteneur.
+      # Lien a ouvrir, jeton compris : scripts/jupyter-url.sh (voir README.md).
       JUPYTER_TOKEN: ${JUPYTER_TOKEN:-}
     volumes:
       # Dossiers visibles dans JupyterLab
@@ -465,6 +467,49 @@ services:
       - --topic.filter=^[^_].*
       - --group.filter=.*
     depends_on: *after-kafka
+
+  # ========================================================================
+  # LOAD : trafic continu sur le topic loadgen, a la demande (profil load).
+  # Pour montrer ce qui se passe sur un topic qui recoit des messages en
+  # permanence : arret d'un broker et repliques synchronisees, retard d'un
+  # groupe. Hors des modes core et full : scripts/start.sh core load
+  # Les scripts sont dans l'image Kafka, les memes que dans le lab
+  # Kafka Administration (/opt/lab/loadgen).
+  # ========================================================================
+  loadgen-producer:
+    image: *kafka-image
+    profiles: [load]
+    container_name: loadgen-producer
+    hostname: loadgen-producer
+    networks: [kafka-dev-lab]
+    restart: on-failure
+    command: ["bash", "/opt/lab/loadgen/producer.sh"]
+    environment:
+      BS: *bootstrap
+      LOADGEN_TOPIC: ${LOADGEN_TOPIC:-loadgen}
+      LOADGEN_THROUGHPUT: ${LOADGEN_THROUGHPUT:-100}
+      LOADGEN_RECORD_SIZE: ${LOADGEN_RECORD_SIZE:-256}
+      JMX_EXPORTER_VERSION: ${JMX_EXPORTER_VERSION:-1.7.0}
+    volumes:
+      - ./monitoring/jmx-exporter/kafka-client.yml:/opt/jmx-exporter/kafka-client.yml:ro
+    depends_on: *after-kafka
+
+  loadgen-consumer:
+    image: *kafka-image
+    profiles: [load]
+    container_name: loadgen-consumer
+    hostname: loadgen-consumer
+    networks: [kafka-dev-lab]
+    restart: on-failure
+    command: ["bash", "/opt/lab/loadgen/consumer.sh"]
+    environment:
+      BS: *bootstrap
+      LOADGEN_TOPIC: ${LOADGEN_TOPIC:-loadgen}
+      JMX_EXPORTER_VERSION: ${JMX_EXPORTER_VERSION:-1.7.0}
+    volumes:
+      - ./monitoring/jmx-exporter/kafka-client.yml:/opt/jmx-exporter/kafka-client.yml:ro
+    depends_on:
+      loadgen-producer: {condition: service_started}
 
 networks:
   kafka-dev-lab:

@@ -3,10 +3,13 @@ import os
 
 c = get_config()  # noqa: F821
 
-# [LAB] aucune authentification par defaut : port publie sur 127.0.0.1 seulement.
-# JUPYTER_TOKEN, facultatif, protege le serveur par un jeton. VS Code en a besoin :
-# sans jeton, il n'obtient pas de cookie XSRF et la creation du noyau est refusee (403).
-c.IdentityProvider.token = os.environ.get("JUPYTER_TOKEN", "")
+# JupyterLab est toujours protege par un jeton. VS Code en a besoin : sans jeton, il
+# n'obtient pas de cookie XSRF et la creation du noyau est refusee (403).
+#   - JUPYTER_TOKEN defini (.env) : ce jeton, le meme a chaque demarrage ;
+#   - sinon : JupyterLab en tire un au hasard a chaque demarrage du conteneur.
+# Dans les deux cas, scripts/jupyter-url.sh affiche le lien a ouvrir, jeton compris.
+if os.environ.get("JUPYTER_TOKEN"):
+    c.IdentityProvider.token = os.environ["JUPYTER_TOKEN"]
 c.ServerApp.password = ""
 
 # Les participants ne voient que tps/ et demos/, montes dans /notebooks par

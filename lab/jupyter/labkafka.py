@@ -4,6 +4,9 @@ Dans un script ou un notebook :
 
     from labkafka import *
 
+Un script qui l'importe se lance par `uv run script.py`, dans un terminal de
+JupyterLab ou sur la machine qui heberge le lab (voir HORS_CONTENEUR plus bas).
+
 Le module expose :
   - les adresses du lab : BS, BS_SECURE, BS_OAUTH, SCHEMA_REGISTRY_URL, CONNECT_URL,
     KSQLDB_URL, ELASTICSEARCH_URL, KEYCLOAK_URL, TOKEN_URL ;
@@ -33,25 +36,74 @@ from collections import deque
 from confluent_kafka import Consumer, KafkaError, KafkaException, Producer, TopicPartition
 from confluent_kafka.admin import AdminClient, NewTopic
 
-BS = os.environ.get("BS", "kafka-1:19092,kafka-2:19092,kafka-3:19092")
-BS_SECURE = os.environ.get("BS_SECURE", "kafka-1:19094,kafka-2:19094,kafka-3:19094")
-BS_OAUTH = os.environ.get("BS_OAUTH", "kafka-1:19095,kafka-2:19095,kafka-3:19095")
-SCHEMA_REGISTRY_URL = os.environ.get("SCHEMA_REGISTRY_URL", "http://schema-registry:8081")
-CONNECT_URL = os.environ.get("CONNECT_URL", "http://connect:8083")
-KSQLDB_URL = os.environ.get("KSQLDB_URL", "http://ksqldb-server:8088")
-ELASTICSEARCH_URL = os.environ.get("ELASTICSEARCH_URL", "http://elasticsearch:9200")
-KEYCLOAK_URL = os.environ.get("KEYCLOAK_URL", "http://keycloak:8080")
-# Point d'acces qui delivre les jetons du royaume novashop (OAuth 2, client credentials).
-TOKEN_URL = KEYCLOAK_URL + "/realms/novashop/protocol/openid-connect/token"
-FORMATION_DIR = os.environ.get("FORMATION_DIR", "/formation")
+# Dans JupyterLab, Compose fournit les adresses du lab par des variables
+# d'environnement : ce sont les noms des conteneurs sur le reseau Docker.
+# Hors conteneur (`uv run script.py` sur la machine), ces variables sont absentes :
+# le module vise alors les ports publies sur la machine par docker-compose.yml.
+HORS_CONTENEUR = "BS" not in os.environ
+
+# Dossier de la formation : celui qui contient lab/jupyter/labkafka.py.
+FORMATION_DIR = os.environ.get("FORMATION_DIR") or os.path.dirname(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LAB_DIR = os.path.join(FORMATION_DIR, "lab")
 DATA_DIR = os.path.join(LAB_DIR, "data")
 # CA du lab au format PEM : ssl.ca.location des clients sur SECURE et OAUTH.
 CA_PEM = os.path.join(LAB_DIR, "security", "certs", "ca.crt")
-PROMETHEUS = "http://prometheus:9090"
-KAFKA_UI = "http://kafka-ui:8080"
-KIBANA_URL = os.environ.get("KIBANA_URL", "http://kibana:5601")
+
+
+def _ports_publies():
+    """Ports publies sur la machine : valeurs de docker-compose.yml, ou celles de lab/.env."""
+    ports = {"SCHEMA_REGISTRY_PORT": "8081", "CONNECT_PORT": "8083", "KSQLDB_PORT": "8088",
+             "ELASTICSEARCH_PORT": "9200", "KEYCLOAK_PORT": "8180", "KIBANA_PORT": "5601",
+             "PROMETHEUS_PORT": "9090", "KAFKA_UI_PORT": "8080"}
+    try:
+        with open(os.path.join(LAB_DIR, ".env"), encoding="utf-8") as f:
+            for ligne in f:
+                nom, egal, valeur = ligne.strip().partition("=")
+                if egal and nom in ports and valeur.strip().isdigit():
+                    ports[nom] = valeur.strip()
+    except OSError:
+        pass
+    return ports
+
+
+if HORS_CONTENEUR:
+    _P = _ports_publies()
+    # Listener EXTERNAL (PLAINTEXT) : ports fixes, annonces par les brokers sous localhost.
+    BS = "localhost:9092,localhost:9192,localhost:9292"
+    SCHEMA_REGISTRY_URL = "http://localhost:" + _P["SCHEMA_REGISTRY_PORT"]
+    CONNECT_URL = "http://localhost:" + _P["CONNECT_PORT"]
+    KSQLDB_URL = "http://localhost:" + _P["KSQLDB_PORT"]
+    ELASTICSEARCH_URL = "http://localhost:" + _P["ELASTICSEARCH_PORT"]
+    KEYCLOAK_URL = "http://localhost:" + _P["KEYCLOAK_PORT"]
+    KIBANA_URL = "http://localhost:" + _P["KIBANA_PORT"]
+    PROMETHEUS = "http://localhost:" + _P["PROMETHEUS_PORT"]
+    KAFKA_UI = "http://localhost:" + _P["KAFKA_UI_PORT"]
+    # BS_SECURE et BS_OAUTH ne sont pas definis : les listeners SECURE et OAUTH ne sont
+    # pas publies sur la machine. Voir __getattr__ en fin de module.
+else:
+    BS = os.environ["BS"]
+    BS_SECURE = os.environ.get("BS_SECURE", "kafka-1:19094,kafka-2:19094,kafka-3:19094")
+    BS_OAUTH = os.environ.get("BS_OAUTH", "kafka-1:19095,kafka-2:19095,kafka-3:19095")
+    SCHEMA_REGISTRY_URL = os.environ.get("SCHEMA_REGISTRY_URL", "http://schema-registry:8081")
+    CONNECT_URL = os.environ.get("CONNECT_URL", "http://connect:8083")
+    KSQLDB_URL = os.environ.get("KSQLDB_URL", "http://ksqldb-server:8088")
+    ELASTICSEARCH_URL = os.environ.get("ELASTICSEARCH_URL", "http://elasticsearch:9200")
+    KEYCLOAK_URL = os.environ.get("KEYCLOAK_URL", "http://keycloak:8080")
+    KIBANA_URL = os.environ.get("KIBANA_URL", "http://kibana:5601")
+    PROMETHEUS = "http://prometheus:9090"
+    KAFKA_UI = "http://kafka-ui:8080"
+# Point d'acces qui delivre les jetons du royaume novashop (OAuth 2, client credentials).
+TOKEN_URL = KEYCLOAK_URL + "/realms/novashop/protocol/openid-connect/token"
 TOOLS = "kafka-tools"
+
+# Reglages de connexion communs a tous les clients du module.
+# Hors conteneur, les brokers s'annoncent sous le nom localhost, et le lab n'y publie
+# ses ports qu'en IPv4 : sans broker.address.family, librdkafka essaie d'abord ::1 et
+# ecrit une erreur « Connection refused » avant de reussir en IPv4.
+_CONNEXION = {"bootstrap.servers": BS}
+if HORS_CONTENEUR:
+    _CONNEXION["broker.address.family"] = "v4"
 
 __all__ = ["BS", "BS_SECURE", "BS_OAUTH", "SCHEMA_REGISTRY_URL", "CONNECT_URL", "KSQLDB_URL",
            "ELASTICSEARCH_URL", "KEYCLOAK_URL", "TOKEN_URL", "FORMATION_DIR", "LAB_DIR", "DATA_DIR",
@@ -59,19 +111,38 @@ __all__ = ["BS", "BS_SECURE", "BS_OAUTH", "SCHEMA_REGISTRY_URL", "CONNECT_URL", 
            "commandes", "Sortie", "ARevoir", "tools", "hote", "admin", "recreer_topic",
            "supprimer_topics", "supprimer_groupes", "remplir", "metadonnees", "messages_par_partition",
            "lire_topic", "positions", "membres", "retard", "verifier", "attendre", "tableau"]
+if HORS_CONTENEUR:
+    # `from labkafka import *` ne doit pas echouer sur deux adresses qui n'existent pas ici.
+    __all__ = [nom for nom in __all__ if nom not in ("BS_SECURE", "BS_OAUTH")]
+
+
+def __getattr__(nom):
+    """Hors conteneur, BS_SECURE et BS_OAUTH n'existent pas : le dire clairement."""
+    if nom in ("BS_SECURE", "BS_OAUTH"):
+        raise SystemExit(_NON_PUBLIE % {"BS_SECURE": "SECURE (TLS et SCRAM)",
+                                        "BS_OAUTH": "OAUTH (TLS et OAUTHBEARER)"}[nom])
+    raise AttributeError("module 'labkafka' has no attribute %r" % nom)
+
+
+_NON_PUBLIE = ("Le listener %s n'est pas publie sur la machine : il n'est joignable que "
+               "depuis le reseau Docker du lab.\nLancez ce script dans un terminal de JupyterLab.")
+
 
 
 def conf(**reglages):
-    """Configuration d'un client sur le listener INTERNAL (sans authentification).
+    """Configuration d'un client sans authentification : listener INTERNAL dans JupyterLab,
+    listener EXTERNAL (ports publies) hors conteneur.
 
     Les reglages du TP s'ajoutent en arguments ou par un dictionnaire :
     conf(**{"group.id": "billing", "enable.auto.commit": False}).
     """
-    return {"bootstrap.servers": BS, **reglages}
+    return {**_CONNEXION, **reglages}
 
 
 def conf_scram(utilisateur, mot_de_passe, **reglages):
     """Configuration d'un client sur le listener SECURE (TLS et SCRAM-SHA-512)."""
+    if HORS_CONTENEUR:
+        raise SystemExit(_NON_PUBLIE % "SECURE (TLS et SCRAM)")
     return {"bootstrap.servers": BS_SECURE, "security.protocol": "SASL_SSL",
             "sasl.mechanism": "SCRAM-SHA-512", "sasl.username": utilisateur,
             "sasl.password": mot_de_passe, "ssl.ca.location": CA_PEM, **reglages}
@@ -83,6 +154,8 @@ def conf_oauth(client_id, secret, **reglages):
     Le client demande lui-meme son jeton a Keycloak (TOKEN_URL), puis le renouvelle
     avant son expiration.
     """
+    if HORS_CONTENEUR:
+        raise SystemExit(_NON_PUBLIE % "OAUTH (TLS et OAUTHBEARER)")
     return {"bootstrap.servers": BS_OAUTH, "security.protocol": "SASL_SSL",
             "sasl.mechanism": "OAUTHBEARER", "sasl.oauthbearer.method": "oidc",
             "sasl.oauthbearer.client.id": client_id, "sasl.oauthbearer.client.secret": secret,
@@ -159,7 +232,7 @@ def admin(**config):
     # log_level 2 : sans le journal de librdkafka, qui s'afficherait dans le notebook.
     # Un broker arrete ferait ecrire a chaque client neuf une erreur de connexion (niveau 3) ;
     # les erreurs des requetes arrivent de toute facon par les futurs (.result()).
-    client = AdminClient({"bootstrap.servers": BS, "log_level": 2, **config})
+    client = AdminClient({**_CONNEXION, "log_level": 2, **config})
     _CLIENTS.append(client)
     return client
 
@@ -225,7 +298,7 @@ def remplir(topic, fichier="orders.txt", cle=None):
     La cle est celle du fichier (le client, pour orders.txt). cle="order_id" prend a la
     place un champ du document JSON.
     """
-    p = Producer({"bootstrap.servers": BS, "acks": "all", "enable.idempotence": True,
+    p = Producer({**_CONNEXION, "acks": "all", "enable.idempotence": True,
                   "log_level": 2})
     lignes = commandes(fichier)
     for k, v in lignes:
@@ -265,7 +338,7 @@ def messages_par_partition(topic):
     Lecture sans groupe. Dans un topic ecrit par transactions, chaque marqueur de
     commit ou d'abandon occupe un offset : le total depasse alors le nombre de messages.
     """
-    c = Consumer({"bootstrap.servers": BS, "group.id": "labkafka-lecture", "log_level": 2})
+    c = Consumer({**_CONNEXION, "group.id": "labkafka-lecture", "log_level": 2})
     try:
         resultat = {}
         for p in _partitions(c, topic):
@@ -282,7 +355,7 @@ def lire_topic(topic, isolation="read_committed", silence=3.0):
     La lecture s'arrete apres `silence` secondes sans message. isolation :
     "read_committed" (messages des transactions validees) ou "read_uncommitted".
     """
-    c = Consumer({"bootstrap.servers": BS, "group.id": "labkafka-lecture", "log_level": 2,
+    c = Consumer({**_CONNEXION, "group.id": "labkafka-lecture", "log_level": 2,
                   "enable.auto.commit": False, "isolation.level": isolation})
     try:
         c.assign([TopicPartition(topic, p, 0) for p in _partitions(c, topic)])
@@ -306,7 +379,7 @@ def positions(groupe, topic):
     None : le groupe n'a encore rien valide sur cette partition. La lecture ne rejoint
     pas le groupe : elle ne provoque aucun reequilibrage.
     """
-    c = Consumer({"bootstrap.servers": BS, "group.id": groupe, "log_level": 2,
+    c = Consumer({**_CONNEXION, "group.id": groupe, "log_level": 2,
                   "enable.auto.commit": False})
     try:
         tps = [TopicPartition(topic, p) for p in _partitions(c, topic)]
@@ -336,7 +409,7 @@ def retard(groupe, topic):
     tant que le groupe n'a rien valide sur la partition.
     """
     valides = positions(groupe, topic)
-    c = Consumer({"bootstrap.servers": BS, "group.id": "labkafka-lecture", "log_level": 2})
+    c = Consumer({**_CONNEXION, "group.id": "labkafka-lecture", "log_level": 2})
     try:
         resultat = {}
         for p, valide in valides.items():

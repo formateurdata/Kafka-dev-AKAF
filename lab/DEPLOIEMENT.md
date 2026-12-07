@@ -20,7 +20,7 @@ Un déploiement sur Windows n'est pas prévu : les conteneurs et les scripts du 
 |---|---|
 | Système | Linux x86_64 (Ubuntu 24.04 prévu) |
 | Taille | 4 cœurs, 16 Go de mémoire, 64 Go de disque |
-| Logiciels | Docker Engine et le plugin Docker Compose v2, `git`, `bash` |
+| Logiciels | Docker Engine et le plugin Docker Compose v2, `git`, `bash`. `uv` est installé par `prepare.sh` |
 | Nombre | Une machine par binôme. Les noms de conteneurs sont fixes : un seul lab par machine |
 | Entrée réseau | SSH uniquement (port 22) |
 | Sortie réseau, à l'installation | `github.com`, Docker Hub, `ghcr.io`, `quay.io`, `docker.elastic.co`, PyPI, `hub-downloads.confluent.io` |
@@ -48,14 +48,16 @@ LAB_BIND_ADDRESS=127.0.0.1
 JUPYTER_TOKEN=<jeton choisi pour la session>
 ```
 
+Le jeton choisi donne aux stagiaires un lien qui ne change pas. Si la ligne reste vide, JupyterLab tire un jeton à chaque démarrage : le lire sur la machine par `bash scripts/jupyter-url.sh`.
+
 Puis :
 
 ```bash
-bash scripts/prepare.sh       # images et certificats, une seule fois
+bash scripts/prepare.sh       # images, certificats et uv, une seule fois
 bash scripts/start.sh full    # démarre les 15 conteneurs
 ```
 
-`prepare.sh` télécharge dix images et en construit deux sur place ; c'est l'étape qui demande Internet. `start.sh full` prend une à deux minutes et se termine par `Lab demarre (mode full)`.
+`prepare.sh` télécharge dix images et en construit deux sur place ; c'est l'étape qui demande Internet. Il installe aussi `uv` dans `~/.local/bin` et prépare l'environnement Python de la machine (`.venv` à la racine du dépôt), pour que les stagiaires puissent lancer un script par `uv run` dans un terminal SSH, sans JupyterLab. `start.sh full` prend une à deux minutes et se termine par `Lab demarre (mode full)`.
 
 ## 4. Vérifier que le lab fonctionne
 
@@ -66,7 +68,7 @@ bash scripts/selftest.sh      # une minute et demie environ
 
 | Script | Résultat attendu |
 |---|---|
-| `validate.sh` | 34 lignes `[ OK ]`, aucune ligne `[FAIL]` ni `[WARN]`, puis `Environnement valide.` |
+| `validate.sh` | 37 lignes `[ OK ]`, aucune ligne `[FAIL]` ni `[WARN]`, puis `Environnement valide.` |
 | `selftest.sh` | `11/11 blocs reussis` |
 
 Le lab est prêt quand les deux réussissent. `validate.sh` contrôle l'état des services et le cloisonnement de JupyterLab ; `selftest.sh` rejoue les manipulations de la formation (production, consommation, Avro, Kafka Connect, ksqlDB, sécurité, quotas).
