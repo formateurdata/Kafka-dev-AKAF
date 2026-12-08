@@ -12,9 +12,9 @@ Les fichiers que le formateur exécute devant le groupe. Vous pouvez les rejouer
 | D5 | Avro : sujet, version, identifiant | `jour2/d5-avro/demo.ipynb` |
 | D6 | De Kafka à Kibana avec Kafka Connect | `jour2/d6-connect/demo.ipynb` |
 | D7 | Un flux, une table et une fenêtre ksqlDB | `jour2/d7-ksqldb/demo.ipynb` |
-| D8 | Trois refus : TLS, authentification, autorisation | `jour2/d8-scram/lecteur.py` |
+| D8 | Trois refus (TLS, authentification, autorisation), puis les droits d'écrire et de lire | `jour2/d8-scram/README.md`, qui donne la situation et les six étapes |
 | D9 | Le jeton OAuth de `billing-service` | `jour2/d9-oauth/demo.ipynb` |
-| D10 | Un producteur bridé par un quota | `jour2/d10-quota/envoi_soutenu.py` |
+| D10 | Un producteur bridé par un quota | `jour2/d10-quota/README.md`, qui donne la situation et l'ordre des trois scripts |
 
 ## Rejouer une démonstration
 
@@ -22,6 +22,7 @@ Les fichiers que le formateur exécute devant le groupe. Vous pouvez les rejouer
 - **Un script** (`.py`) : ouvrir un terminal (*File > New > Terminal*), aller dans le dossier, puis suivre le mode d'emploi écrit en tête du fichier : chaque script se lance par `uv run`, par exemple `uv run producteur.py 3`. Quand le dossier contient un `preparer.py`, le lancer d'abord. Les scripts de D2, D3 et D4 se lancent aussi dans un terminal de la machine qui héberge le lab, avec la même commande ; ceux de D8 et D10 demandent JupyterLab, parce qu'ils passent par le listener sécurisé.
 - **D0** : copier les commandes de `commandes.sh` une par une dans un terminal.
 - **D4** : suivre `README.md`, dans le dossier de la démo. Il donne l'ordre des cinq scripts, étape par étape, avec ce que chaque commande doit afficher.
+- **D8 et D10** : suivre `README.md`, dans le dossier de la démo. Il donne la situation, les commandes dans l'ordre et ce qu'il faut lire dans chaque sortie. Les sorties elles-mêmes n'y sont pas : elles se lisent dans le terminal.
 - **D1** : le notebook alterne avec un terminal. Un encadré *Dans le terminal* donne la commande à y copier ; son début explique comment ouvrir ce terminal. Les mêmes commandes sont réunies dans `commandes.sh`.
 
 Les démonstrations D5, D6 et D7 demandent le lab en mode `full`.

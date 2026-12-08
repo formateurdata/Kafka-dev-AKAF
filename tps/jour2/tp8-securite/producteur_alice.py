@@ -6,7 +6,7 @@ Dans un terminal de JupyterLab, depuis ce dossier :
 
 Le script affiche, seconde par seconde, ce que le broker a confirmé et les attentes
 qu'il a imposées. Sa mesure s'ajoute à mesures.json, que le carnet affiche.
-Deux zones sont à compléter : TODO 3 et TODO 4.
+Deux zones sont à compléter : TODO 5 et TODO 6.
 """
 import json
 import os
@@ -32,12 +32,12 @@ def rapport(err, msg):
 
 def attente_imposee(evenement):
     """Appelée par le client quand le broker retarde ses réponses à cause d'un quota."""
-    # TODO 3 : ajouter à la liste attentes la durée de l'attente, evenement.throttle_time
+    # TODO 5 : ajouter à la liste attentes la durée de l'attente, evenement.throttle_time
     pass
 
 
 reglages = conf_scram("alice", "alice-secret", **{"linger.ms": 50})
-# TODO 4 : brancher la fonction attente_imposee sur le réglage throttle_cb
+# TODO 6 : brancher la fonction attente_imposee sur le réglage throttle_cb
 
 # --- La suite est fournie -----------------------------------------------------
 p = Producer(reglages)

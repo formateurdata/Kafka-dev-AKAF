@@ -1,11 +1,12 @@
-"""Démo D8 : trois refus, trois couches. Le compte alice tente de lire un topic.
+"""Démo D8 : le compte alice tente de lire un topic.
 
 Dans un terminal de JupyterLab, depuis ce dossier :
 
     uv run lecteur.py ca              1. le certificat du broker n'est pas reconnu
     uv run lecteur.py mot-de-passe    2. le mot de passe est faux
-    uv run lecteur.py droits          3. tout est juste, mais alice n'a aucun droit
+    uv run lecteur.py droits          3. tout est juste : seuls les droits d'alice décident
 
+Le troisième lancement se rejoue aux étapes 5 et 6, quand les droits d'alice ont changé.
 Avant : uv run preparer.py.
 """
 import sys
@@ -22,6 +23,8 @@ if CAS not in ("ca", "mot-de-passe", "droits"):
 # Listener SECURE : TLS, puis SCRAM-SHA-512. conf_scram() remplit les six réglages.
 reglages = conf_scram("alice", "alice-secret",
                       **{"group.id": GROUPE, "auto.offset.reset": "earliest"})
+# [Démo] aucune position validée : chaque lancement relit le topic depuis son début.
+reglages["enable.auto.commit"] = False
 if CAS == "ca":
     # les autorités publiques du système, à la place de celle du lab
     reglages["ssl.ca.location"] = "/etc/ssl/certs/ca-certificates.crt"

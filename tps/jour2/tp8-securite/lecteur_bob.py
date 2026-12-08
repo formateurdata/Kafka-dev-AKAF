@@ -5,28 +5,21 @@ Dans un terminal de JupyterLab, depuis ce dossier :
     uv run lecteur_bob.py
 
 Le script s'arrête au premier message reçu, au premier refus, ou après 15 secondes.
-Une zone est à compléter : TODO 1.
+Il est fourni : rien à compléter.
 """
 from confluent_kafka import Consumer
-from labkafka import BS_SECURE, CA_PEM
+from labkafka import conf_scram
 
 TOPIC = "dev.orders-secure"
 GROUPE = "billing-bob"
 
-reglages = {
-    "bootstrap.servers": BS_SECURE,        # le listener sécurisé du lab
-    # TODO 1 : cinq réglages manquent.
-    #   security.protocol : le chiffrement TLS, puis une authentification SASL
-    #   sasl.mechanism    : le mécanisme SCRAM du lab
-    #   sasl.username     : bob
-    #   sasl.password     : bob-secret
-    #   ssl.ca.location   : le certificat de l'autorité du lab, fourni par CA_PEM
-    "group.id": GROUPE,
-    "auto.offset.reset": "earliest",
-    "enable.auto.commit": False,
-}
+# conf_scram() remplit, pour le compte bob, les réglages de sécurité que vous avez
+# écrits dans envoi_alice.py.
+reglages = conf_scram("bob", "bob-secret")  # [TP] en clair ici ; ailleurs, lu dans un coffre ou l'environnement
+reglages["group.id"] = GROUPE
+reglages["auto.offset.reset"] = "earliest"
+reglages["enable.auto.commit"] = False
 
-# --- La suite est fournie -----------------------------------------------------
 refus = []                                 # erreurs de connexion, avant toute lecture
 reglages["error_cb"] = refus.append
 reglages["log_level"] = 0                  # [TP] journal du client coupé : il répéterait chaque erreur

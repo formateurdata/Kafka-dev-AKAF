@@ -1,7 +1,5 @@
 # TP 1 · Initialiser `dev.orders`, au terminal
 
-**En binôme.**
-
 Cette fiche est la version « ligne de commande » du TP 1. Les questions sont celles du carnet `carnet.ipynb` ; ici, chaque réponse est une commande Kafka, lancée dans un terminal.
 
 Le service Commandes a besoin de son topic. Vous écrivez les commandes qui le créent, comme le ferait un script de déploiement : on doit pouvoir les relancer sans erreur.
