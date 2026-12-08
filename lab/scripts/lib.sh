@@ -29,7 +29,7 @@ KEYCLOAK_PORT="${KEYCLOAK_PORT:-8180}"
 JUPYTER_PORT="${JUPYTER_PORT:-8888}"
 BS_INTERNAL="kafka-1:19092,kafka-2:19092,kafka-3:19092"
 JUPYTER_IMAGE="${JUPYTER_IMAGE:-m0uaad/kafka-dev-lab-jupyter:2}"
-CONNECT_IMAGE="${CONNECT_IMAGE:-m0uaad/kafka-dev-lab-connect:1}"
+CONNECT_IMAGE="${CONNECT_IMAGE:-m0uaad/kafka-dev-lab-connect:2}"
 # Nom du projet Compose (champ name de docker-compose.yml).
 LAB_PROJECT="kafka-dev-lab"
 

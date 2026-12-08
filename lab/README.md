@@ -94,7 +94,7 @@ Dans un notebook ouvert par VS Code : sélecteur de noyau, *Select Another Kerne
 |---|---|
 | Apache Kafka 4.3.2 (KRaft) | `m0uaad/kafka-lab-kafka:4.3.2-1`, image du lab Kafka Administration, reprise telle quelle |
 | JupyterLab | `m0uaad/kafka-dev-lab-jupyter:2` : Python 3.13.15, uv 0.13.13, JupyterLab 4.6.4, confluent-kafka 2.16.0 avec les extras `avro` et `schemaregistry`, requests 2.34.2 |
-| Kafka Connect | `m0uaad/kafka-dev-lab-connect:1` : image Kafka du lab et sink Elasticsearch de Confluent 16.0.1 |
+| Kafka Connect | `m0uaad/kafka-dev-lab-connect:2` : image Kafka du lab, sink Elasticsearch de Confluent 16.0.1 et convertisseur Avro de Confluent 8.3.2 |
 | Schema Registry, ksqlDB | `confluentinc/cp-schema-registry:8.3.2`, `confluentinc/cp-ksqldb-server:8.3.2` |
 | Elasticsearch, Kibana | 8.19.26 (le sink 16.x demande Elasticsearch 8.x ou 9.x) |
 | Keycloak | `quay.io/keycloak/keycloak:26.8.2` |

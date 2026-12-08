@@ -145,7 +145,13 @@ terraform output -raw jupyter_url
      kafka@ADRESSE_VM
    ```
 
-   Puis http://localhost:8888/lab?token=kafka-lab.
+4. Lui donner le lien de JupyterLab, jeton compris. Le jeton change à chaque démarrage du conteneur : le lire sur la VM, puis lui envoyer la ligne « Navigateur ».
+
+   ```bash
+   ssh -i .ssh/kafka-dev-lab_id_rsa kafka@ADRESSE_VM 'bash ~/kafka-dev/lab/scripts/jupyter-url.sh'
+   ```
+
+   Avec `jupyter_token` renseigné à la création de la VM, le jeton est fixe : le lien est celui de la sortie `jupyter_url`, sur le port 8888.
 
 Pour retirer l'accès : enlever l'adresse de `allowed_ssh_cidrs`, puis `terraform apply`.
 
@@ -160,6 +166,7 @@ Les supports sont dans `~/kafka-dev`. Les commandes du lab se lancent depuis `~/
 | Tous les services du jour 2 | `bash scripts/start.sh full` |
 | Repartir d'un lab vierge | `bash scripts/reset.sh --yes`, puis `bash scripts/start.sh full` |
 | Mettre à jour les supports | `git pull` dans `~/kafka-dev` |
+| Mettre à jour le lab après un changement d'image (`lab/images/`, version dans `docker-compose.yml`) | `git pull` dans `~/kafka-dev`, puis dans `lab/` : `bash scripts/prepare.sh`, `bash scripts/start.sh full` et `bash scripts/validate.sh` |
 
 Une VM allumée est facturée. Le soir, la libérer ; le lendemain, la rallumer puis redémarrer le lab, qui ne repart pas seul :
 

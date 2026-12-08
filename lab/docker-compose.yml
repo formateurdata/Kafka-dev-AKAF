@@ -186,7 +186,7 @@ services:
       FORMATION_DIR: ${FORMATION_DIR:-/formation}
       KAFKA_IMAGE: ${KAFKA_IMAGE:-m0uaad/kafka-lab-kafka:4.3.2-1}
       JUPYTER_IMAGE: ${JUPYTER_IMAGE:-m0uaad/kafka-dev-lab-jupyter:2}
-      CONNECT_IMAGE: ${CONNECT_IMAGE:-m0uaad/kafka-dev-lab-connect:1}
+      CONNECT_IMAGE: ${CONNECT_IMAGE:-m0uaad/kafka-dev-lab-connect:2}
       PYTHONPATH: ${FORMATION_DIR:-/formation}/lab/jupyter
       COMPOSE_PROJECT_NAME: kafka-dev-lab
       # Vide par defaut : JupyterLab tire un jeton a chaque demarrage du conteneur.
@@ -246,10 +246,11 @@ services:
   # ========================================================================
   # CONNECT : Kafka Connect, Elasticsearch et Kibana
   # ========================================================================
-  # Kafka Connect distribue : connecteurs FileStream (livres par Apache Kafka)
-  # et sink Elasticsearch (ajoute a l'image, voir images/connect/Dockerfile).
+  # Kafka Connect distribue : connecteurs FileStream (livres par Apache Kafka),
+  # sink Elasticsearch et convertisseur Avro (ajoutes a l'image, voir
+  # images/connect/Dockerfile).
   connect:
-    image: ${CONNECT_IMAGE:-m0uaad/kafka-dev-lab-connect:1}
+    image: ${CONNECT_IMAGE:-m0uaad/kafka-dev-lab-connect:2}
     build:
       context: ./images/connect
       args:

@@ -142,6 +142,9 @@ if running connect || running elasticsearch || running kibana; then
   check "Kafka Connect sain" healthy connect
   check "Connect : connecteur sink Elasticsearch installe" grep -q 'ElasticsearchSinkConnector' <<<"$plugins"
   check "Connect : connecteurs FileStream installes" grep -q 'FileStreamSinkConnector' <<<"$plugins"
+  # Le convertisseur Avro (image Connect version 2) : demande par la seconde partie du TP 6.
+  convertisseurs="$(http 'http://connect:8083/connector-plugins?connectorsOnly=false' 2>/dev/null)"
+  check "Connect : convertisseur Avro installe" grep -q 'io.confluent.connect.avro.AvroConverter' <<<"$convertisseurs"
   check "Elasticsearch sain" healthy elasticsearch
   check "Kibana sain" healthy kibana
 fi
