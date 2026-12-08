@@ -20,7 +20,7 @@ Neuf TP et deux exercices courts, sur deux jours, plus un TP 0 facultatif de pri
 | 5 | De la V1 à la V2 | `jour2/tp5-avro` | des schémas Avro et des appels au registre, dans le carnet |
 | 6 | De Kafka à Kibana | `jour2/tp6-connect` | la configuration d'un connecteur, dans le carnet |
 | Exercice | Le compteur Python | `jour2/tp7-ksqldb`, `compteur.ipynb` | deux lignes d'une boucle |
-| 7 | Commandes par ville | `jour2/tp7-ksqldb` | une requête ksqlDB, dans le carnet |
+| 7 | Commandes par ville | `jour2/tp7-ksqldb` | deux requêtes ksqlDB, dans le carnet |
 | 8 | bob, puis alice | `jour2/tp8-securite` | `lecteur_bob.py`, une ACL, `producteur_alice.py` |
 | 9 | Incident : la facturation prend du retard | `jour2/tp9-incident` | un diagnostic, puis une correction de `facturation.py` |
 

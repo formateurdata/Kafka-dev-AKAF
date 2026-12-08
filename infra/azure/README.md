@@ -1,6 +1,6 @@
 # Lab Kafka Développement sur une VM Azure
 
-Ce dossier provisionne avec Terraform une VM Azure dédiée à un participant (ou à un binôme) et y installe le lab tel qu'il tourne en local : mêmes conteneurs, même `docker-compose.yml`, mêmes scripts.
+Ce dossier provisionne avec Terraform une VM Azure dédiée à un participant et y installe le lab tel qu'il tourne en local : mêmes conteneurs, même `docker-compose.yml`, mêmes scripts.
 
 Terraform ne traduit pas le lab en services Azure. Il crée une machine, et le lab y tourne dans Docker Compose : les TP fonctionnent donc sans adaptation.
 
@@ -88,10 +88,10 @@ eval "$(terraform output -raw bootstrap_check_command)"
 
 En cas d'échec, le journal est sur la VM : `/var/log/kafka-lab-bootstrap.log`.
 
-Pour plusieurs VM (une par binôme), utiliser un espace de travail Terraform et un préfixe par VM :
+Pour plusieurs VM (une par participant), utiliser un espace de travail Terraform et un préfixe par VM :
 
 ```bash
-terraform workspace new binome2
+terraform workspace new participant2
 terraform apply -var name_prefix=kafka-dev-b2
 ```
 

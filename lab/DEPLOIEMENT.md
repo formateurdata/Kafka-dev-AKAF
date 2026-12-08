@@ -8,7 +8,7 @@ Le lab est l'environnement de travaux pratiques d'une formation Kafka de deux jo
 
 Le déploiement proposé :
 
-- **un serveur Linux par binôme**, sur lequel tourne le lab ;
+- **un serveur Linux par stagiaire**, sur lequel tourne le lab ;
 - **un accès par SSH** : le stagiaire ouvre un tunnel SSH depuis son poste, puis travaille dans JupyterLab, avec son navigateur. Il n'installe rien et n'a pas besoin de VS Code ;
 - **aucun port du lab ouvert sur le réseau** : seul le port SSH du serveur est joignable.
 
@@ -21,7 +21,7 @@ Un déploiement sur Windows n'est pas prévu : les conteneurs et les scripts du 
 | Système | Linux x86_64 (Ubuntu 24.04 prévu) |
 | Taille | 4 cœurs, 16 Go de mémoire, 64 Go de disque |
 | Logiciels | Docker Engine et le plugin Docker Compose v2, `git`, `bash`. `uv` est installé par `prepare.sh` |
-| Nombre | Une machine par binôme. Les noms de conteneurs sont fixes : un seul lab par machine |
+| Nombre | Une machine par stagiaire. Les noms de conteneurs sont fixes : un seul lab par machine |
 | Entrée réseau | SSH uniquement (port 22) |
 | Sortie réseau, à l'installation | `github.com`, Docker Hub, `ghcr.io`, `quay.io`, `docker.elastic.co`, PyPI, `hub-downloads.confluent.io` |
 
@@ -115,7 +115,7 @@ ssh -N -L 8888:127.0.0.1:8888 -L 8080:127.0.0.1:8080 -L 5601:127.0.0.1:5601 \
 
 JupyterLab est alors à l'adresse `http://localhost:8888/lab?token=<jeton>`.
 
-À prévoir : un compte ou une clé SSH par binôme, et un poste stagiaire qui peut joindre le port 22 de la machine. Windows 10 et 11 fournissent la commande `ssh`.
+À prévoir : un compte ou une clé SSH par stagiaire, et un poste stagiaire qui peut joindre le port 22 de la machine. Windows 10 et 11 fournissent la commande `ssh`.
 
 ## 8. Exploitation courante
 
